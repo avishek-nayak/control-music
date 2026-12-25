@@ -25,7 +25,7 @@ header{text-align:center;padding-top:26px}
 #glow{opacity:.35;transition:opacity .6s}.on #glow{opacity:1;animation:b 5s ease-in-out infinite}
 @keyframes b{50%{opacity:.55}}
 #now{min-height:26px;color:var(--ink)}
-input[type=range]{flex:1;padding:0;background:none;accent-color:var(--hot)}
+#top .row{justify-content:center}
 </style>
 <header id="top">
 <h1>TriFusion remote</h1>
@@ -38,35 +38,39 @@ input[type=range]{flex:1;padding:0;background:none;accent-color:var(--hot)}
 <text id="clk" x="135" y="178" text-anchor="middle" font-size="42" font-weight="300" fill="#fff1ec" font-family="Outfit,sans-serif">--:--</text>
 </svg>
 <p id="now" role="status">Connect the speaker in phone settings, then tap a sound</p>
-<div class="row"><button id="stop" class="go">Stop</button><label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="60"></div>
+<div class="grid" id="mode" role="group" aria-label="Mode"></div>
+<div class="row"><button id="stop">Stop</button></div>
+<div class="row" id="tim"><span>Stop after</span></div>
 </header>
 
-<h2>Sleep sounds</h2><p>Plays from your phone, out of the speaker.</p>
-<div class="grid" id="snd"></div>
-<div class="row" id="tim"><span>Stop after</span></div>
+<div id="m-phone"><h2>Phone audio</h2><p>Open any music or video app and the speaker plays it. This page stays quiet, and an alarm set here may not ring while you're in another app.</p></div>
+<div id="m-sleep"><h2>Sleep sounds</h2><p>Plays from your phone, out of the speaker.</p>
+<div class="grid" id="snd"></div></div>
+<div id="m-radio"><h2>Radio</h2><p id="rn">Internet radio in place of the speaker's FM.</p>
+<div id="rad"><form class="row" id="rf"><input id="rq" placeholder="Station name" aria-label="Station name"><button class="go">Search</button></form><div id="rl"></div></div></div>
 
 <h2>Alarm</h2><p>Rings through the speaker. Keep this page open and the phone charging. For anything you can't miss, set your phone's own alarm too.</p>
 <div class="row"><input id="at" type="time" value="06:30" aria-label="Alarm time"><button id="arm" aria-pressed="false">Turn on</button><button id="try">Test</button></div>
-
-<h2>Radio</h2><p id="rn">Internet radio in place of the speaker's FM.</p>
-<div id="rad"><form class="row" id="rf"><input id="rq" placeholder="Station name" aria-label="Station name"><button class="go">Search</button></form><div id="rl"></div></div>
 
 <style>
 #rl button{display:block;width:100%;text-align:left;margin-top:8px;overflow-wrap:anywhere}
 dl{margin:12px 0 0}dl div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;padding:12px 0;border-top:1px solid #64304a}dt{font-weight:600}dd{margin:0;color:var(--dim)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#16070f;border-radius:14px;padding:14px;font-size:14px}
 </style>
+<h2>RGB lights and speaker modes</h2><p id="sn">Portronics only documents buttons for these. Run both checks, picking TRIFUSION each time, to find out if yours also takes commands from a phone. The checks only read. They change nothing.</p>
+<div id="scn"><div class="row"><button id="scan" class="go">Check 1</button><button id="scan2" class="go">Check 2</button><button id="copy" hidden>Copy result</button></div><pre id="out" hidden></pre></div>
+
 <h2>On the speaker itself</h2><p>These need its physical buttons. From the Portronics manual.</p>
 <dl id="keys"></dl>
 
-<h2>Scan the speaker</h2><p id="sn">Checks for a hidden control channel. If one shows up, lights and FM may be controllable from here.</p>
-<div id="scn"><div class="row"><button id="scan" class="go">Scan</button><button id="copy" hidden>Copy result</button></div><pre id="out" hidden></pre></div>
 </main>
 <script>{
 const $=i=>document.getElementById(i),au=new Audio(),R=32000,L=40;
 const store={get(k,d){try{return localStorage.getItem('tf-'+k)??d}catch{return d}},set(k,v){try{localStorage.setItem('tf-'+k,v)}catch{}}};
 const S=['White noise','Pink noise','Brown noise','Rain','Ocean','Fan'];
-const urls={};let cur='',mins=0,end=0,armed=0,ringEnd=0;
+const MODES={phone:'Phone audio',sleep:'Sleep sounds',radio:'Radio'};
+const IDLE={phone:'The speaker is free for your other apps',sleep:'Connect the speaker in phone settings, then tap a sound',radio:'Pick a station below'};
+const urls={};let cur='',mins=0,end=0,armed=0,ringEnd=0,mode=store.get('mode','sleep');if(!MODES[mode])mode='sleep';
 
 function wav(f){const b=new DataView(new ArrayBuffer(44+f.length*2)),s=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
  s(0,'RIFF');b.setUint32(4,36+f.length*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,R,true);b.setUint32(28,R*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,f.length*2,true);
@@ -92,10 +96,9 @@ function paint(){const real=cur&&cur!=='Quiet';document.body.className=real?'on'
  for(const b of $('snd').children)b.setAttribute('aria-pressed',b.textContent===cur);
  for(const b of $('tim').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.m===mins);
  $('arm').setAttribute('aria-pressed',!!armed);$('arm').textContent=armed?'On':'Turn on';
- show(cur==='Alarm'?'Alarm ringing. Tap Stop.':real?'Playing '+cur+(end?', stops '+hm(end):''):armed?'Alarm set for '+hm(armed):'Connect the speaker in phone settings, then tap a sound')}
+ show(cur==='Alarm'?'Alarm ringing. Tap Stop.':real?'Playing '+cur+(end?', stops '+hm(end):''):armed?'Alarm set for '+hm(armed):IDLE[mode])}
 const hm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-const setVol=()=>au.volume=cur==='Alarm'||cur==='Quiet'?1:($('vol').value/100)**1.6;
-async function play(name,url){cur=name;au.loop=!url;au.src=url||make(name);setVol();
+async function play(name,url){cur=name;au.loop=!url;au.src=url||make(name);au.volume=1;
  end=mins&&name!=='Quiet'&&name!=='Alarm'?Date.now()+mins*6e4:0;paint();
  if('mediaSession'in navigator&&self.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:name==='Quiet'?'Alarm set':name,artist:'TriFusion remote'});
  try{await au.play()}catch(e){if(e.name!=='AbortError'&&cur===name){cur='';paint();show(url?"This station won't play. Try another.":'Playback was blocked. Tap again.')}}}
@@ -103,15 +106,23 @@ function stop(){ringEnd=0;end=0;if(armed&&cur!=='Quiet')return play('Quiet');if(
 function tick(){const t=Date.now();$('clk').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
  if(armed&&t>=armed){armed=0;ringEnd=t+6e5;play('Alarm')}
  else if(ringEnd&&t>ringEnd)stop();
- else if(end){const l=end-t;if(l<=0)stop();else if(l<2e4)au.volume=($('vol').value/100)**1.6*l/2e4}}
+ else if(end){const l=end-t;if(l<=0)stop();else if(l<2e4)au.volume=l/2e4}}
 setInterval(tick,1000);au.addEventListener('timeupdate',tick);
 au.addEventListener('pause',()=>{if(cur&&!au.ended)document.body.className=''});au.addEventListener('playing',paint);
 if('mediaSession'in navigator){navigator.mediaSession.setActionHandler('pause',()=>stop());navigator.mediaSession.setActionHandler('play',()=>au.play())}
 
-for(const n of S){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{ringEnd=0;if(cur===n)return stop();show('Preparing '+n);setTimeout(()=>play(n),urls[n]?0:30)};$('snd').append(b)}
-for(const m of [0,15,30,60]){const b=document.createElement('button');b.dataset.m=m;b.textContent=m?m+' min':'Off';b.onclick=()=>{mins=m;end=m&&cur&&cur!=='Quiet'&&cur!=='Alarm'?Date.now()+m*6e4:0;setVol();paint()};$('tim').append(b)}
+function start(n){ringEnd=0;store.set('sound',n);show('Preparing '+n);setTimeout(()=>{if(mode==='sleep')play(n)},urls[n]?0:30)}
+function tune(s){ringEnd=0;store.set('station',JSON.stringify(s));play(s.name,s.url)}
+function panel(){for(const b of $('mode').children){const on=b.dataset.k===mode;b.setAttribute('aria-pressed',on);$('m-'+b.dataset.k).hidden=!on}$('tim').hidden=mode==='phone'}
+function setMode(k){if(k===mode&&cur&&cur!=='Quiet')return;mode=k;store.set('mode',k);panel();
+ if(k==='sleep'){const n=store.get('sound','');return start(S.includes(n)?n:S[0])}
+ let s=null;if(k==='radio'&&own)try{s=JSON.parse(store.get('station','null'))}catch{}
+ if(s&&/^https:/.test(s.url))return tune(s);
+ stop();paint()}
+for(const k in MODES){const b=document.createElement('button');b.dataset.k=k;b.textContent=MODES[k];b.onclick=()=>setMode(k);$('mode').append(b)}
+for(const n of S){const b=document.createElement('button');b.textContent=n;b.onclick=()=>cur===n?stop():start(n);$('snd').append(b)}
+for(const m of [0,15,30,60]){const b=document.createElement('button');b.dataset.m=m;b.textContent=m?m+' min':'Off';b.onclick=()=>{mins=m;end=m&&cur&&cur!=='Quiet'&&cur!=='Alarm'?Date.now()+m*6e4:0;au.volume=1;paint()};$('tim').append(b)}
 $('stop').onclick=stop;
-$('vol').value=store.get('vol',60);$('vol').oninput=()=>{setVol();store.set('vol',$('vol').value)};
 $('at').value=store.get('at','06:30');
 function arm(){const [h,m]=$('at').value.split(':').map(Number),d=new Date();if(!$('at').value)return 0;d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);return +d}
 $('at').onchange=()=>{store.set('at',$('at').value);if(armed){armed=arm();if(!armed&&cur==='Quiet'){au.pause();cur=''}paint()}};
@@ -125,13 +136,15 @@ if(!own){$('rad').hidden=$('scn').hidden=true;$('rn').textContent='Not available
 async function find(q){const l=$('rl');l.textContent='Loading stations';
  try{const u='https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=20&'+(q?'name='+encodeURIComponent(q):'countrycode=IN');
   const r=await fetch(u);if(!r.ok)throw 0;const d=await r.json();l.textContent=d.length?'':'No stations found.';
-  for(const s of d){if(!/^https:/.test(s.url_resolved))continue;const b=document.createElement('button');b.textContent=s.name.trim();b.onclick=()=>{ringEnd=0;play(s.name.trim(),s.url_resolved)};l.append(b)}
+  for(const s of d){if(!/^https:/.test(s.url_resolved))continue;const b=document.createElement('button');b.textContent=s.name.trim();b.onclick=()=>tune({name:s.name.trim(),url:s.url_resolved});l.append(b)}
  }catch{l.textContent="Couldn't load stations. Check your connection and search again."}}
 $('rf').onsubmit=e=>{e.preventDefault();find($('rq').value.trim())};if(own)find('');
 
 const short=u=>u.endsWith('-0000-1000-8000-00805f9b34fb')?'0x'+u.slice(4,8):u;
 const OPT=[0x1800,0x180a,0x180f,0xae00,0xae30,0xae3a,0xaf30,0xff00,0xff10,0xffb0,0xffc0,0xffd0,0xffe0,0xffe5,0xfff0,0xfee7,0xfe59,0xab00,0xa000,'6e400001-b5a3-f393-e0a9-e50e24dcca9e','e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
-$('scan').onclick=async()=>{const o=$('out'),log=t=>o.textContent+=t+'\n';o.hidden=false;o.textContent='';
+const res=['',''];
+function log1(i,t){res[i]+=t+'\n';$('out').hidden=false;$('out').textContent=res.filter(Boolean).join('\n');$('copy').hidden=false;$('copy').textContent='Copy result'}
+$('scan').onclick=async()=>{const log=t=>log1(0,t);res[0]='';log('CHECK 1: Bluetooth LE');
  if(!navigator.bluetooth)return log('This browser has no Bluetooth access. Open the page in Chrome on Android.');
  let d;try{d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPT});
   log('Device: '+(d.name||'unnamed'));log('Connecting');const s=await d.gatt.connect();
@@ -141,8 +154,14 @@ $('scan').onclick=async()=>{const o=$('out'),log=t=>o.textContent+=t+'\n';o.hidd
     if(c.properties.read)try{const x=await c.readValue();val=' = '+[...new Uint8Array(x.buffer,x.byteOffset,x.byteLength)].map(n=>n.toString(16).padStart(2,'0')).join(' ')}catch{}
     log('  '+short(c.uuid)+' ['+p.join(', ')+']'+val)}}
   log(w?'\nPossible control channel found. Copy this and send it to Claude.':'\nNo known control channel found on this device.');
- }catch(e){log(e.name==='NotFoundError'?(/service/i.test(e.message)?'Connected, but no known control service found.':'Nothing picked. If TRIFUSION was not in the list, it probably has no app-control channel.'):'Failed: '+e.message)}
- finally{try{d?.gatt.disconnect()}catch{}$('copy').hidden=false}};
+ }catch(e){log(e.name==='NotFoundError'?(/service/i.test(e.message)?'Connected, but no known control service found.':'Nothing picked. If TRIFUSION was not in the list, it has no Bluetooth LE control channel.'):'Failed: '+e.message)}
+ finally{try{d?.gatt.disconnect()}catch{}}};
+const SPP=['00001101-0000-1000-8000-00805f9b34fb','00000000-0000-0000-0099-aabbccddeeff','66666666-6666-6666-6666-666666666666','df21fe2c-2515-4fdb-8886-f12c4d67927c'];
+$('scan2').onclick=async()=>{const log=t=>log1(1,t);res[1]='';log('CHECK 2: classic Bluetooth serial');
+ if(!navigator.serial)return log('This browser cannot check classic Bluetooth. Update Chrome on Android and pair the speaker first.');
+ try{const p=await navigator.serial.requestPort({filters:SPP.map(u=>({bluetoothServiceClassId:u})),allowedBluetoothServiceClassIds:SPP});
+  log('Serial channel '+short(String(p.getInfo().bluetoothServiceClassId))+' found.\nPossible control channel. Copy this and send it to Claude.')
+ }catch(e){log(e.name==='NotFoundError'?'Nothing picked. If TRIFUSION was not in the list, it offers no serial channel.':'Failed: '+e.message)}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}};
-tick();paint();
+panel();tick();paint();
 }</script></body></html>
