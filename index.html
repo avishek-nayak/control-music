@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TriFusion remote</title>
-<meta name="claude:search" content="Phone remote for a Portronics TriFusion Bluetooth speaker. Plays looping sleep sounds with a sleep timer and an alarm through the connected speaker, looks up the speaker's buttons, and has radio and a Bluetooth scanner when hosted on its own address. Dark wine-coloured bedside look with a drawn speaker and live clock.">
+<meta name="claude:search" content="Phone remote for a Portronics TriFusion Bluetooth speaker. Plays looping sleep sounds with a sleep timer and an alarm through the connected speaker, looks up the speaker's buttons, and has internet radio when hosted on its own address. Dark wine-coloured bedside look with a drawn speaker and live clock.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#2b0f1e;--up:#42182e;--ink:#fff1ec;--dim:#d9aeb4;--hot:#ff6f61}
@@ -55,16 +55,8 @@ header{text-align:center;padding-top:26px}
 <style>
 #rl button{display:block;width:100%;text-align:left;margin-top:8px;overflow-wrap:anywhere}
 dl{margin:12px 0 0}dl div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;padding:12px 0;border-top:1px solid #64304a}dt{font-weight:600}dd{margin:0;color:var(--dim)}
-ol{margin:10px 0 0;padding-left:22px;color:var(--dim)}#scn>p{margin-top:12px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#16070f;border-radius:14px;padding:14px;font-size:14px}
 </style>
-<h2>RGB lights and speaker modes</h2><p id="sn">Portronics only documents buttons for these. This test finds out if yours also takes commands from a phone.</p>
-<div id="scn"><ol><li>Turn Bluetooth off on your PC.</li><li>In this phone's Bluetooth settings, unpair (forget) TRIFUSION.</li><li>Turn the speaker off and on again.</li><li>Tap Find my speaker and pick TRIFUSION. Keep this page open, it can take 2 minutes.</li></ol>
-<div class="row"><button id="scan" class="go">Find my speaker</button><button id="all">Show all devices</button></div>
-<pre id="out" role="status" hidden></pre><div class="row"><button id="copy" class="go" hidden>Copy result</button></div>
-<p>Pair TRIFUSION again in Bluetooth settings afterwards to get sound back.</p></div>
-
-<h2>On the speaker itself</h2><p>These need its physical buttons. From the Portronics manual.</p>
+<h2>On the speaker itself</h2><p>A phone can't change these, including the RGB lights. Use the buttons, as in the Portronics manual.</p>
 <dl id="keys"></dl>
 
 </main>
@@ -133,10 +125,10 @@ $('at').onchange=()=>{store.set('at',$('at').value);if(armed){armed=arm();if(!ar
 $('arm').onclick=()=>{if(armed){armed=0;if(cur==='Quiet'){au.pause();cur=''}}else{armed=arm();if(armed&&!cur)return play('Quiet')}paint()};
 $('try').onclick=()=>{ringEnd=Date.now()+1e4;play('Alarm')};
 
-$('keys').innerHTML=[['Lights','Short press Power. Steps through 13 effects.'],['Switch mode','Long press M: Bluetooth, sleep sounds, FM.'],['FM','Enter FM, press M to auto-search and save stations. + and − change station.'],['Clock','Press the Time key, set with + and −.'],['Built-in alarm','Press Alarm, set the time, pick 1 of 7 tones, press Alarm again.'],['Cancel alarm','Long press Alarm.'],['Built-in sleep timer','Short press Time: 15, 30 or 60 min.']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+$('keys').innerHTML=[['RGB lights','Short press Power. Steps through 13 effects.'],['Switch mode','Long press M: Bluetooth, sleep sounds, FM.'],['FM','Enter FM, press M to auto-search and save stations. + and − change station.'],['Clock','Press the Time key, set with + and −.'],['Built-in alarm','Press Alarm, set the time, pick 1 of 7 tones, press Alarm again.'],['Cancel alarm','Long press Alarm.'],['Built-in sleep timer','Short press Time: 15, 30 or 60 min.']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
 
 const own=self===top;
-if(!own){$('rad').hidden=$('scn').hidden=true;$('rn').textContent='Not available here. Works once this page has its own web address.';$('sn').textContent='Not available here. Browsers only allow Bluetooth scanning once this page has its own web address.'}
+if(!own){$('rad').hidden=true;$('rn').textContent='Not available here. Works once this page has its own web address.';}
 async function find(q){const l=$('rl');l.textContent='Loading stations';
  try{const u='https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=20&'+(q?'name='+encodeURIComponent(q):'countrycode=IN');
   const r=await fetch(u);if(!r.ok)throw 0;const d=await r.json();l.textContent=d.length?'':'No stations found.';
@@ -144,27 +136,5 @@ async function find(q){const l=$('rl');l.textContent='Loading stations';
  }catch{l.textContent="Couldn't load stations. Check your connection and search again."}}
 $('rf').onsubmit=e=>{e.preventDefault();find($('rq').value.trim())};if(own)find('');
 
-const short=u=>u.endsWith('-0000-1000-8000-00805f9b34fb')?'0x'+u.slice(4,8):u;
-const OPT=[0x1800,0x180a,0x180f,...[0xa0,0xab,0xae,0xaf,0xfd,0xfe,0xff].flatMap(h=>Array.from({length:256},(_,i)=>h<<8|i)),'6e400001-b5a3-f393-e0a9-e50e24dcca9e','e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
-const NAMES=['TRIFUSION','TriFusion','Trifusion','trifusion','PORTRONICS','Portronics','POR-'];
-function report(t){$('out').textContent=t;$('out').hidden=$('copy').hidden=!t;$('copy').textContent='Copy result'}
-async function scan(any){let d,info='';const done=t=>{const r='RESULT: '+t+(info&&'\n'+info);store.set('scan',r);report(r)};
- if(!navigator.bluetooth)return done('This browser has no Bluetooth access. Open the page in Chrome on Android.');
- try{d=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:OPT}:{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:OPT});
-  info='\nDevice: '+(d.name||'unnamed');let s;
-  for(let n=1;!s;n++){report('Connecting to '+(d.name||'the device')+', try '+n+' of 3. Keep this page open.');let tm;
-   try{s=await Promise.race([d.gatt.connect(),new Promise((_,no)=>tm=setTimeout(()=>no(Error('No answer after 35 seconds')),35e3))]);info+='\nConnected on try '+n}
-   catch(e){info+='\nTry '+n+': '+e.message;try{d.gatt.disconnect()}catch{}if(n===3)throw Error('It broadcasts its name but did not accept a connection in 3 tries.');await new Promise(k=>setTimeout(k,1500))}
-   finally{clearTimeout(tm)}}
-  const sv=await s.getPrimaryServices();let w=0;
-  for(const v of sv){info+='\n\nService '+short(v.uuid);let cs=[];try{cs=await v.getCharacteristics()}catch{}
-   for(const c of cs){const p=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>c.properties[k]);if(!/^0000(18|2a)/.test(c.uuid)&&/write/.test(p))w++;let val='';
-    if(c.properties.read&&short(v.uuid)==='0x180a')try{const x=await c.readValue();val=' = '+[...new Uint8Array(x.buffer,x.byteOffset,x.byteLength)].map(n=>n.toString(16).padStart(2,'0')).join(' ')}catch{}
-    info+='\n  '+short(c.uuid)+' ['+p.join(', ')+']'+val}}
-  done(w?'This device may take commands. Copy this and send it to Claude.':'Connected, but it offers no way to send commands.')
- }catch(e){done(d?(/service/i.test(e.message)&&e.name==='NotFoundError'?'Connected, but it offers no way to send commands.':'Found the device, but could not test it. '+e.message):e.name==='NotFoundError'?'No device was picked. If TRIFUSION was not in the list while unpaired, a web page cannot reach its lights.':'The test could not start. '+e.message)}
- finally{try{d?.gatt.disconnect()}catch{}}}
-$('scan').onclick=()=>scan(false);$('all').onclick=()=>scan(true);report(store.get('scan',''));
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}};
 panel();tick();paint();
 }</script></body></html>
