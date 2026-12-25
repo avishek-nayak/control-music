@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TriFusion remote</title>
+<meta name="claude:search" content="Phone remote for a Portronics TriFusion Bluetooth speaker. Plays looping sleep sounds with a sleep timer and an alarm through the connected speaker, looks up the speaker's buttons, and has radio and a Bluetooth scanner when hosted on its own address. Dark wine-coloured bedside look with a drawn speaker and live clock.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#2b0f1e;--up:#42182e;--ink:#fff1ec;--dim:#d9aeb4;--hot:#ff6f61}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:auto;padding:0 18px 56px}
+h1,h2,p{margin:0}h1{font-size:34px;line-height:1.05;font-weight:600}h2{font-size:25px;line-height:1.1;font-weight:600;margin:44px 0 6px}
+p{color:var(--dim)}
+button,input{font:inherit;color:inherit;min-height:48px;border:0;border-radius:14px;background:var(--up);padding:8px 16px}
+button{cursor:pointer}button[aria-pressed=true],.go{background:var(--hot);color:#2b0f1e;font-weight:600}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}.row>input{flex:1}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>
+header{text-align:center;padding-top:26px}
+#spk{display:block;width:min(270px,74vw);margin:6px auto 0}
+#glow{opacity:.35;transition:opacity .6s}.on #glow{opacity:1;animation:b 5s ease-in-out infinite}
+@keyframes b{50%{opacity:.55}}
+#now{min-height:26px;color:var(--ink)}
+input[type=range]{flex:1;padding:0;background:none;accent-color:var(--hot)}
+</style>
+<header id="top">
+<h1>TriFusion remote</h1>
+<svg id="spk" viewBox="0 0 270 240" role="img" aria-label="TriFusion speaker showing the current time">
+<defs><radialGradient id="g"><stop offset="0" stop-color="#ff6f61" stop-opacity=".75"/><stop offset="1" stop-color="#ff6f61" stop-opacity="0"/></radialGradient></defs>
+<ellipse id="glow" cx="135" cy="92" rx="135" ry="92" fill="url(#g)"/>
+<path d="M55 70v125c0 17 36 30 80 30s80-13 80-30V70z" fill="#16070f"/>
+<path d="M55 78c0 17 36 30 80 30s80-13 80-30v12c0 17-36 30-80 30S55 107 55 90z" fill="#ff6f61"/>
+<ellipse cx="135" cy="70" rx="80" ry="30" fill="#3a2230"/><ellipse cx="135" cy="70" rx="46" ry="16" fill="none" stroke="#d9aeb4" stroke-width="2"/>
+<text id="clk" x="135" y="178" text-anchor="middle" font-size="42" font-weight="300" fill="#fff1ec" font-family="Outfit,sans-serif">--:--</text>
+</svg>
+<p id="now" role="status">Connect the speaker in phone settings, then tap a sound</p>
+<div class="row"><button id="stop" class="go">Stop</button><label for="vol">Volume</label><input id="vol" type="range" min="0" max="100" value="60"></div>
+</header>
+
+<h2>Sleep sounds</h2><p>Plays from your phone, out of the speaker.</p>
+<div class="grid" id="snd"></div>
+<div class="row" id="tim"><span>Stop after</span></div>
+
+<h2>Alarm</h2><p>Rings through the speaker. Keep this page open and the phone charging. For anything you can't miss, set your phone's own alarm too.</p>
+<div class="row"><input id="at" type="time" value="06:30" aria-label="Alarm time"><button id="arm" aria-pressed="false">Turn on</button><button id="try">Test</button></div>
+
+<h2>Radio</h2><p id="rn">Internet radio in place of the speaker's FM.</p>
+<div id="rad"><form class="row" id="rf"><input id="rq" placeholder="Station name" aria-label="Station name"><button class="go">Search</button></form><div id="rl"></div></div>
+
+<style>
+#rl button{display:block;width:100%;text-align:left;margin-top:8px;overflow-wrap:anywhere}
+dl{margin:12px 0 0}dl div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;padding:12px 0;border-top:1px solid #64304a}dt{font-weight:600}dd{margin:0;color:var(--dim)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#16070f;border-radius:14px;padding:14px;font-size:14px}
+</style>
+<h2>On the speaker itself</h2><p>These need its physical buttons. From the Portronics manual.</p>
+<dl id="keys"></dl>
+
+<h2>Scan the speaker</h2><p id="sn">Checks for a hidden control channel. If one shows up, lights and FM may be controllable from here.</p>
+<div id="scn"><div class="row"><button id="scan" class="go">Scan</button><button id="copy" hidden>Copy result</button></div><pre id="out" hidden></pre></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i),au=new Audio(),R=32000,L=40;
+const store={get(k,d){try{return localStorage.getItem('tf-'+k)??d}catch{return d}},set(k,v){try{localStorage.setItem('tf-'+k,v)}catch{}}};
+const S=['White noise','Pink noise','Brown noise','Rain','Ocean','Fan'];
+const urls={};let cur='',mins=0,end=0,armed=0,ringEnd=0;
+
+function wav(f){const b=new DataView(new ArrayBuffer(44+f.length*2)),s=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+ s(0,'RIFF');b.setUint32(4,36+f.length*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,R,true);b.setUint32(28,R*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,f.length*2,true);
+ for(let i=0;i<f.length;i++)b.setInt16(44+i*2,f[i]*32767,true);
+ return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function make(name){
+ if(urls[name])return urls[name];
+ if(name==='Alarm'){const f=new Float32Array(R*2);for(let i=0;i<f.length;i++){const t=i/R,p=t%.25;if(t<1&&p<.16)f[i]=.7*Math.sin(2*Math.PI*(t%.5<.25?880:1175)*t)*Math.min(1,p*80,(.16-p)*80)}return urls[name]=wav(f)}
+ if(name==='Quiet'){const f=new Float32Array(R*10);for(let i=0;i<f.length;i++)f[i]=(Math.random()-.5)*.0002;return urls[name]=wav(f)}
+ const n=R*L,x=R*2,a=new Float32Array(n+x);let b0=0,b1=0,b2=0,br=0,lp=0,drop=0;
+ for(let i=0;i<n+x;i++){const w=Math.random()*2-1,t=i/R;br=(br+.02*w)/1.02;b0=.99765*b0+w*.099;b1=.963*b1+w*.2965;b2=.57*b2+w*1.0527;lp+=.25*(w-lp);
+  const pink=b0+b1+b2+w*.1848;
+  a[i]=name==='White noise'?w:name==='Pink noise'?pink:name==='Brown noise'?br:
+   name==='Rain'?((Math.random()<.0009?drop=1:0),drop*=.992,(w-lp)*(.35+drop*.6)+pink*.05):
+   name==='Ocean'?(br*3+lp*.35)*(.18+.82*Math.sin(Math.PI*t/10)**4):
+   br*3+lp*.12+.07*Math.sin(2*Math.PI*110*t)}
+ for(let i=0;i<x;i++){const k=i/x;a[i]=a[i]*Math.sqrt(k)+a[n+i]*Math.sqrt(1-k)}
+ const f=a.subarray(0,n);let m=0;for(const v of f)m=Math.max(m,Math.abs(v));for(let i=0;i<n;i++)f[i]*=.85/m;
+ return urls[name]=wav(f)}
+
+function show(t){$('now').textContent=t}
+function paint(){const real=cur&&cur!=='Quiet';document.body.className=real?'on':'';
+ for(const b of $('snd').children)b.setAttribute('aria-pressed',b.textContent===cur);
+ for(const b of $('tim').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.m===mins);
+ $('arm').setAttribute('aria-pressed',!!armed);$('arm').textContent=armed?'On':'Turn on';
+ show(cur==='Alarm'?'Alarm ringing. Tap Stop.':real?'Playing '+cur+(end?', stops '+hm(end):''):armed?'Alarm set for '+hm(armed):'Connect the speaker in phone settings, then tap a sound')}
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const setVol=()=>au.volume=cur==='Alarm'||cur==='Quiet'?1:($('vol').value/100)**1.6;
+async function play(name,url){cur=name;au.loop=!url;au.src=url||make(name);setVol();
+ end=mins&&name!=='Quiet'&&name!=='Alarm'?Date.now()+mins*6e4:0;paint();
+ if('mediaSession'in navigator&&self.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:name==='Quiet'?'Alarm set':name,artist:'TriFusion remote'});
+ try{await au.play()}catch(e){if(e.name!=='AbortError'&&cur===name){cur='';paint();show(url?"This station won't play. Try another.":'Playback was blocked. Tap again.')}}}
+function stop(){ringEnd=0;end=0;if(armed&&cur!=='Quiet')return play('Quiet');if(cur==='Quiet')return;au.pause();cur='';paint()}
+function tick(){const t=Date.now();$('clk').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+ if(armed&&t>=armed){armed=0;ringEnd=t+6e5;play('Alarm')}
+ else if(ringEnd&&t>ringEnd)stop();
+ else if(end){const l=end-t;if(l<=0)stop();else if(l<2e4)au.volume=($('vol').value/100)**1.6*l/2e4}}
+setInterval(tick,1000);au.addEventListener('timeupdate',tick);
+au.addEventListener('pause',()=>{if(cur&&!au.ended)document.body.className=''});au.addEventListener('playing',paint);
+if('mediaSession'in navigator){navigator.mediaSession.setActionHandler('pause',()=>stop());navigator.mediaSession.setActionHandler('play',()=>au.play())}
+
+for(const n of S){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{ringEnd=0;if(cur===n)return stop();show('Preparing '+n);setTimeout(()=>play(n),urls[n]?0:30)};$('snd').append(b)}
+for(const m of [0,15,30,60]){const b=document.createElement('button');b.dataset.m=m;b.textContent=m?m+' min':'Off';b.onclick=()=>{mins=m;end=m&&cur&&cur!=='Quiet'&&cur!=='Alarm'?Date.now()+m*6e4:0;setVol();paint()};$('tim').append(b)}
+$('stop').onclick=stop;
+$('vol').value=store.get('vol',60);$('vol').oninput=()=>{setVol();store.set('vol',$('vol').value)};
+$('at').value=store.get('at','06:30');
+function arm(){const [h,m]=$('at').value.split(':').map(Number),d=new Date();if(!$('at').value)return 0;d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);return +d}
+$('at').onchange=()=>{store.set('at',$('at').value);if(armed){armed=arm();if(!armed&&cur==='Quiet'){au.pause();cur=''}paint()}};
+$('arm').onclick=()=>{if(armed){armed=0;if(cur==='Quiet'){au.pause();cur=''}}else{armed=arm();if(armed&&!cur)return play('Quiet')}paint()};
+$('try').onclick=()=>{ringEnd=Date.now()+1e4;play('Alarm')};
+
+$('keys').innerHTML=[['Lights','Short press Power. Steps through 13 effects.'],['Switch mode','Long press M: Bluetooth, sleep sounds, FM.'],['FM','Enter FM, press M to auto-search and save stations. + and − change station.'],['Clock','Press the Time key, set with + and −.'],['Built-in alarm','Press Alarm, set the time, pick 1 of 7 tones, press Alarm again.'],['Cancel alarm','Long press Alarm.'],['Built-in sleep timer','Short press Time: 15, 30 or 60 min.']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+
+const own=self===top;
+if(!own){$('rad').hidden=$('scn').hidden=true;$('rn').textContent='Not available here. Works once this page has its own web address.';$('sn').textContent='Not available here. Browsers only allow Bluetooth scanning once this page has its own web address.'}
+async function find(q){const l=$('rl');l.textContent='Loading stations';
+ try{const u='https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=20&'+(q?'name='+encodeURIComponent(q):'countrycode=IN');
+  const r=await fetch(u);if(!r.ok)throw 0;const d=await r.json();l.textContent=d.length?'':'No stations found.';
+  for(const s of d){if(!/^https:/.test(s.url_resolved))continue;const b=document.createElement('button');b.textContent=s.name.trim();b.onclick=()=>{ringEnd=0;play(s.name.trim(),s.url_resolved)};l.append(b)}
+ }catch{l.textContent="Couldn't load stations. Check your connection and search again."}}
+$('rf').onsubmit=e=>{e.preventDefault();find($('rq').value.trim())};if(own)find('');
+
+const short=u=>u.endsWith('-0000-1000-8000-00805f9b34fb')?'0x'+u.slice(4,8):u;
+const OPT=[0x1800,0x180a,0x180f,0xae00,0xae30,0xae3a,0xaf30,0xff00,0xff10,0xffb0,0xffc0,0xffd0,0xffe0,0xffe5,0xfff0,0xfee7,0xfe59,0xab00,0xa000,'6e400001-b5a3-f393-e0a9-e50e24dcca9e','e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+$('scan').onclick=async()=>{const o=$('out'),log=t=>o.textContent+=t+'\n';o.hidden=false;o.textContent='';
+ if(!navigator.bluetooth)return log('This browser has no Bluetooth access. Open the page in Chrome on Android.');
+ let d;try{d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPT});
+  log('Device: '+(d.name||'unnamed'));log('Connecting');const s=await d.gatt.connect();
+  const sv=await s.getPrimaryServices();let w=0;
+  for(const v of sv){log('\nService '+short(v.uuid));let cs=[];try{cs=await v.getCharacteristics()}catch{}
+   for(const c of cs){const p=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>c.properties[k]);const std=/^0000(18|2a)/.test(c.uuid);if(!std&&/write/.test(p))w++;let val='';
+    if(c.properties.read)try{const x=await c.readValue();val=' = '+[...new Uint8Array(x.buffer,x.byteOffset,x.byteLength)].map(n=>n.toString(16).padStart(2,'0')).join(' ')}catch{}
+    log('  '+short(c.uuid)+' ['+p.join(', ')+']'+val)}}
+  log(w?'\nPossible control channel found. Copy this and send it to Claude.':'\nNo known control channel found on this device.');
+ }catch(e){log(e.name==='NotFoundError'?(/service/i.test(e.message)?'Connected, but no known control service found.':'Nothing picked. If TRIFUSION was not in the list, it probably has no app-control channel.'):'Failed: '+e.message)}
+ finally{try{d?.gatt.disconnect()}catch{}$('copy').hidden=false}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}};
+tick();paint();
+}</script></body></html>
