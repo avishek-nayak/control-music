@@ -55,10 +55,14 @@ header{text-align:center;padding-top:26px}
 <style>
 #rl button{display:block;width:100%;text-align:left;margin-top:8px;overflow-wrap:anywhere}
 dl{margin:12px 0 0}dl div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;padding:12px 0;border-top:1px solid #64304a}dt{font-weight:600}dd{margin:0;color:var(--dim)}
+ol{margin:10px 0 0;padding-left:22px;color:var(--dim)}#scn>p{margin-top:12px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#16070f;border-radius:14px;padding:14px;font-size:14px}
 </style>
-<h2>RGB lights and speaker modes</h2><p id="sn">Portronics only documents buttons for these. Run both checks, picking TRIFUSION each time, to find out if yours also takes commands from a phone. The checks only read. They change nothing.</p>
-<div id="scn"><div class="row"><button id="scan" class="go">Check 1</button><button id="scan2" class="go">Check 2</button><button id="copy" hidden>Copy result</button></div><pre id="out" hidden></pre></div>
+<h2>RGB lights and speaker modes</h2><p id="sn">Portronics only documents buttons for these. This test finds out if yours also takes commands from a phone.</p>
+<div id="scn"><ol><li>Turn Bluetooth off on your PC.</li><li>In this phone's Bluetooth settings, disconnect TRIFUSION. Don't unpair it.</li><li>Tap Find my speaker. If TRIFUSION appears, pick it.</li></ol>
+<div class="row"><button id="scan" class="go">Find my speaker</button><button id="all">Show all devices</button></div>
+<pre id="out" role="status" hidden></pre><div class="row"><button id="copy" class="go" hidden>Copy result</button></div>
+<p>Reconnect TRIFUSION in Bluetooth settings afterwards to get sound back.</p></div>
 
 <h2>On the speaker itself</h2><p>These need its physical buttons. From the Portronics manual.</p>
 <dl id="keys"></dl>
@@ -141,27 +145,23 @@ async function find(q){const l=$('rl');l.textContent='Loading stations';
 $('rf').onsubmit=e=>{e.preventDefault();find($('rq').value.trim())};if(own)find('');
 
 const short=u=>u.endsWith('-0000-1000-8000-00805f9b34fb')?'0x'+u.slice(4,8):u;
-const OPT=[0x1800,0x180a,0x180f,0xae00,0xae30,0xae3a,0xaf30,0xff00,0xff10,0xffb0,0xffc0,0xffd0,0xffe0,0xffe5,0xfff0,0xfee7,0xfe59,0xab00,0xa000,'6e400001-b5a3-f393-e0a9-e50e24dcca9e','e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
-const res=['',''];
-function log1(i,t){res[i]+=t+'\n';$('out').hidden=false;$('out').textContent=res.filter(Boolean).join('\n');$('copy').hidden=false;$('copy').textContent='Copy result'}
-$('scan').onclick=async()=>{const log=t=>log1(0,t);res[0]='';log('CHECK 1: Bluetooth LE');
- if(!navigator.bluetooth)return log('This browser has no Bluetooth access. Open the page in Chrome on Android.');
- let d;try{d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPT});
-  log('Device: '+(d.name||'unnamed'));log('Connecting');const s=await d.gatt.connect();
+const OPT=[0x1800,0x180a,0x180f,...[0xa0,0xab,0xae,0xaf,0xfd,0xfe,0xff].flatMap(h=>Array.from({length:256},(_,i)=>h<<8|i)),'6e400001-b5a3-f393-e0a9-e50e24dcca9e','e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+const NAMES=['TRIFUSION','TriFusion','Trifusion','trifusion','PORTRONICS','Portronics','POR-'];
+function report(t){$('out').textContent=t;$('out').hidden=$('copy').hidden=!t;$('copy').textContent='Copy result'}
+async function scan(any){let d,info='';const done=t=>{const r='RESULT: '+t+(info&&'\n'+info);store.set('scan',r);report(r)};
+ if(!navigator.bluetooth)return done('This browser has no Bluetooth access. Open the page in Chrome on Android.');
+ try{d=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:OPT}:{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:OPT});
+  info='\nDevice: '+(d.name||'unnamed');report('Connecting to '+(d.name||'the device'));
+  const s=await Promise.race([d.gatt.connect(),new Promise((_,no)=>setTimeout(()=>no(Error('No answer after 20 seconds')),2e4))]);
   const sv=await s.getPrimaryServices();let w=0;
-  for(const v of sv){log('\nService '+short(v.uuid));let cs=[];try{cs=await v.getCharacteristics()}catch{}
-   for(const c of cs){const p=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>c.properties[k]);const std=/^0000(18|2a)/.test(c.uuid);if(!std&&/write/.test(p))w++;let val='';
-    if(c.properties.read)try{const x=await c.readValue();val=' = '+[...new Uint8Array(x.buffer,x.byteOffset,x.byteLength)].map(n=>n.toString(16).padStart(2,'0')).join(' ')}catch{}
-    log('  '+short(c.uuid)+' ['+p.join(', ')+']'+val)}}
-  log(w?'\nPossible control channel found. Copy this and send it to Claude.':'\nNo known control channel found on this device.');
- }catch(e){log(e.name==='NotFoundError'?(/service/i.test(e.message)?'Connected, but no known control service found.':'Nothing picked. If TRIFUSION was not in the list, it has no Bluetooth LE control channel.'):'Failed: '+e.message)}
- finally{try{d?.gatt.disconnect()}catch{}}};
-const SPP=['00001101-0000-1000-8000-00805f9b34fb','00000000-0000-0000-0099-aabbccddeeff','66666666-6666-6666-6666-666666666666','df21fe2c-2515-4fdb-8886-f12c4d67927c'];
-$('scan2').onclick=async()=>{const log=t=>log1(1,t);res[1]='';log('CHECK 2: classic Bluetooth serial');
- if(!navigator.serial)return log('This browser cannot check classic Bluetooth. Update Chrome on Android and pair the speaker first.');
- try{const p=await navigator.serial.requestPort({filters:SPP.map(u=>({bluetoothServiceClassId:u})),allowedBluetoothServiceClassIds:SPP});
-  log('Serial channel '+short(String(p.getInfo().bluetoothServiceClassId))+' found.\nPossible control channel. Copy this and send it to Claude.')
- }catch(e){log(e.name==='NotFoundError'?'Nothing picked. If TRIFUSION was not in the list, it offers no serial channel.':'Failed: '+e.message)}};
+  for(const v of sv){info+='\n\nService '+short(v.uuid);let cs=[];try{cs=await v.getCharacteristics()}catch{}
+   for(const c of cs){const p=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>c.properties[k]);if(!/^0000(18|2a)/.test(c.uuid)&&/write/.test(p))w++;let val='';
+    if(c.properties.read&&short(v.uuid)==='0x180a')try{const x=await c.readValue();val=' = '+[...new Uint8Array(x.buffer,x.byteOffset,x.byteLength)].map(n=>n.toString(16).padStart(2,'0')).join(' ')}catch{}
+    info+='\n  '+short(c.uuid)+' ['+p.join(', ')+']'+val}}
+  done(w?'This device may take commands. Copy this and send it to Claude.':'Connected, but it offers no way to send commands.')
+ }catch(e){done(d?(/service/i.test(e.message)&&e.name==='NotFoundError'?'Connected, but it offers no way to send commands.':'Found the device, but the connection failed. '+e.message):e.name==='NotFoundError'?'No device was picked. If TRIFUSION was not in the list while disconnected, a web page cannot reach its lights.':'The test could not start. '+e.message)}
+ finally{try{d?.gatt.disconnect()}catch{}}}
+$('scan').onclick=()=>scan(false);$('all').onclick=()=>scan(true);report(store.get('scan',''));
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}};
 panel();tick();paint();
 }</script></body></html>
