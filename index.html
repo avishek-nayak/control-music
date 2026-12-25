@@ -59,10 +59,10 @@ ol{margin:10px 0 0;padding-left:22px;color:var(--dim)}#scn>p{margin-top:12px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#16070f;border-radius:14px;padding:14px;font-size:14px}
 </style>
 <h2>RGB lights and speaker modes</h2><p id="sn">Portronics only documents buttons for these. This test finds out if yours also takes commands from a phone.</p>
-<div id="scn"><ol><li>Turn Bluetooth off on your PC.</li><li>In this phone's Bluetooth settings, disconnect TRIFUSION. Don't unpair it.</li><li>Tap Find my speaker. If TRIFUSION appears, pick it.</li></ol>
+<div id="scn"><ol><li>Turn Bluetooth off on your PC.</li><li>In this phone's Bluetooth settings, unpair (forget) TRIFUSION.</li><li>Turn the speaker off and on again.</li><li>Tap Find my speaker and pick TRIFUSION. Keep this page open, it can take 2 minutes.</li></ol>
 <div class="row"><button id="scan" class="go">Find my speaker</button><button id="all">Show all devices</button></div>
 <pre id="out" role="status" hidden></pre><div class="row"><button id="copy" class="go" hidden>Copy result</button></div>
-<p>Reconnect TRIFUSION in Bluetooth settings afterwards to get sound back.</p></div>
+<p>Pair TRIFUSION again in Bluetooth settings afterwards to get sound back.</p></div>
 
 <h2>On the speaker itself</h2><p>These need its physical buttons. From the Portronics manual.</p>
 <dl id="keys"></dl>
@@ -151,15 +151,18 @@ function report(t){$('out').textContent=t;$('out').hidden=$('copy').hidden=!t;$(
 async function scan(any){let d,info='';const done=t=>{const r='RESULT: '+t+(info&&'\n'+info);store.set('scan',r);report(r)};
  if(!navigator.bluetooth)return done('This browser has no Bluetooth access. Open the page in Chrome on Android.');
  try{d=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:OPT}:{filters:NAMES.map(n=>({namePrefix:n})),optionalServices:OPT});
-  info='\nDevice: '+(d.name||'unnamed');report('Connecting to '+(d.name||'the device'));
-  const s=await Promise.race([d.gatt.connect(),new Promise((_,no)=>setTimeout(()=>no(Error('No answer after 20 seconds')),2e4))]);
+  info='\nDevice: '+(d.name||'unnamed');let s;
+  for(let n=1;!s;n++){report('Connecting to '+(d.name||'the device')+', try '+n+' of 3. Keep this page open.');let tm;
+   try{s=await Promise.race([d.gatt.connect(),new Promise((_,no)=>tm=setTimeout(()=>no(Error('No answer after 35 seconds')),35e3))]);info+='\nConnected on try '+n}
+   catch(e){info+='\nTry '+n+': '+e.message;try{d.gatt.disconnect()}catch{}if(n===3)throw Error('It broadcasts its name but did not accept a connection in 3 tries.');await new Promise(k=>setTimeout(k,1500))}
+   finally{clearTimeout(tm)}}
   const sv=await s.getPrimaryServices();let w=0;
   for(const v of sv){info+='\n\nService '+short(v.uuid);let cs=[];try{cs=await v.getCharacteristics()}catch{}
    for(const c of cs){const p=['read','write','writeWithoutResponse','notify','indicate'].filter(k=>c.properties[k]);if(!/^0000(18|2a)/.test(c.uuid)&&/write/.test(p))w++;let val='';
     if(c.properties.read&&short(v.uuid)==='0x180a')try{const x=await c.readValue();val=' = '+[...new Uint8Array(x.buffer,x.byteOffset,x.byteLength)].map(n=>n.toString(16).padStart(2,'0')).join(' ')}catch{}
     info+='\n  '+short(c.uuid)+' ['+p.join(', ')+']'+val}}
   done(w?'This device may take commands. Copy this and send it to Claude.':'Connected, but it offers no way to send commands.')
- }catch(e){done(d?(/service/i.test(e.message)&&e.name==='NotFoundError'?'Connected, but it offers no way to send commands.':'Found the device, but the connection failed. '+e.message):e.name==='NotFoundError'?'No device was picked. If TRIFUSION was not in the list while disconnected, a web page cannot reach its lights.':'The test could not start. '+e.message)}
+ }catch(e){done(d?(/service/i.test(e.message)&&e.name==='NotFoundError'?'Connected, but it offers no way to send commands.':'Found the device, but could not test it. '+e.message):e.name==='NotFoundError'?'No device was picked. If TRIFUSION was not in the list while unpaired, a web page cannot reach its lights.':'The test could not start. '+e.message)}
  finally{try{d?.gatt.disconnect()}catch{}}}
 $('scan').onclick=()=>scan(false);$('all').onclick=()=>scan(true);report(store.get('scan',''));
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}};
